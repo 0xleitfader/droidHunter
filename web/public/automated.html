@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Automated scans · droidHunter</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="/index.html" aria-label="droidHunter home">
+          <img src="/black_white_no_bg.png" alt="" class="logo-img" />
+          <span>droidHunter</span>
+        </a>
+        <nav class="nav" aria-label="Main navigation">
+          <a href="/index.html">New scan</a>
+          <a href="/scans/">Scans</a>
+          <a href="/apks.html">APKs</a>
+          <a class="active" href="/automated.html" aria-current="page">Automated</a>
+        </nav>
+        <div class="topbar-actions">
+          <span id="apiStatus" class="status-pill" aria-live="polite">Checking API</span>
+          <details class="connection-menu">
+            <summary>Connection</summary>
+            <div class="connection-popover">
+              <label class="field"><span>API address</span><input id="apiBase" type="url" /></label>
+              <button id="saveApiBase" class="secondary" type="button">Save</button>
+            </div>
+          </details>
+          <button id="themeToggle" class="icon-button" type="button">Dark mode</button>
+        </div>
+      </header>
+
+      <main>
+        <div class="page-intro">
+          <div>
+            <p class="eyebrow">Discovery</p>
+            <h1>Automated scans</h1>
+            <p>Packages collected from chart and keyword discovery jobs.</p>
+          </div>
+          <a class="text-link" href="/index.html">Configure discovery →</a>
+        </div>
+        <section class="panel">
+          <div id="autoStatus" class="status-banner idle">No automated scan is running</div>
+          <div class="scans-header">
+            <div><h2>Discovered apps</h2><p class="hint">Results are grouped under the job that found them.</p></div>
+            <div class="filters">
+              <input id="scanSearch" type="search" placeholder="Package or job ID" aria-label="Search automated scans" />
+              <select id="statusFilter" aria-label="Filter by status">
+                <option value="all">All statuses</option>
+                <option value="running">Running</option>
+                <option value="completed">Completed</option>
+                <option value="stopped">Stopped</option>
+                <option value="failed">Failed</option>
+              </select>
+              <button id="refreshScans" class="secondary" type="button">Refresh</button>
+              <button id="stopAutoScan" class="danger-quiet" type="button" hidden>Stop job</button>
+            </div>
+          </div>
+          <div id="scansList" class="scans-list" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+    <script src="/theme.js"></script>
+    <script src="/automated.js"></script>
+  </body>
+</html>

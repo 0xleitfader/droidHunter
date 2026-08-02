@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>APKs · droidHunter</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="/index.html" aria-label="droidHunter home">
+          <img src="/black_white_no_bg.png" alt="" class="logo-img" />
+          <span>droidHunter</span>
+        </a>
+        <nav class="nav" aria-label="Main navigation">
+          <a href="/index.html">New scan</a>
+          <a href="/scans/">Scans</a>
+          <a class="active" href="/apks.html" aria-current="page">APKs</a>
+          <a href="/automated.html">Automated</a>
+        </nav>
+        <div class="topbar-actions">
+          <span id="apiStatus" class="status-pill" aria-live="polite">Checking API</span>
+          <details class="connection-menu">
+            <summary>Connection</summary>
+            <div class="connection-popover">
+              <label class="field"><span>API address</span><input id="apiBase" type="url" /></label>
+              <button id="saveApiBase" class="secondary" type="button">Save</button>
+            </div>
+          </details>
+          <button id="themeToggle" class="icon-button" type="button">Dark mode</button>
+        </div>
+      </header>
+
+      <main>
+        <div class="page-intro">
+          <div>
+            <p class="eyebrow">Library</p>
+            <h1>Downloaded APKs</h1>
+            <p>Packages currently retained by droidHunter.</p>
+          </div>
+          <a class="text-link" href="/index.html">Start a scan →</a>
+        </div>
+        <section class="panel">
+          <div class="scans-header">
+            <div><h2>Files</h2><p class="hint">Filter by package ID or filename.</p></div>
+            <div class="filters">
+              <input id="apkSearch" type="search" placeholder="Search APKs" aria-label="Search APKs" />
+              <button id="refreshApks" class="secondary" type="button">Refresh</button>
+            </div>
+          </div>
+          <div id="apksList" class="apks-list" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+    <script src="/theme.js"></script>
+    <script src="/apks.js"></script>
+  </body>
+</html>

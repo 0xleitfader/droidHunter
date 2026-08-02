@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>New scan · droidHunter</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="/index.html" aria-label="droidHunter home">
+          <img src="/black_white_no_bg.png" alt="" class="logo-img" />
+          <span>droidHunter</span>
+        </a>
+        <nav class="nav" aria-label="Main navigation">
+          <a class="active" href="/index.html" aria-current="page">New scan</a>
+          <a href="/scans/">Scans</a>
+          <a href="/apks.html">APKs</a>
+          <a href="/automated.html">Automated</a>
+        </nav>
+        <div class="topbar-actions">
+          <span id="apiStatus" class="status-pill" aria-live="polite">Checking API</span>
+          <details class="connection-menu">
+            <summary>Connection</summary>
+            <div class="connection-popover">
+              <label class="field">
+                <span>API address</span>
+                <input id="apiBase" type="url" placeholder="http://localhost:8000" />
+              </label>
+              <button id="saveApiBase" class="secondary" type="button">Save</button>
+            </div>
+          </details>
+          <button id="themeToggle" class="icon-button" type="button">Dark mode</button>
+        </div>
+      </header>
+
+      <main>
+        <div class="page-intro">
+          <div>
+            <p class="eyebrow">Security workspace</p>
+            <h1>Start a scan</h1>
+            <p>Choose a source, add the target, and leave the defaults alone unless you need a deeper pass.</p>
+          </div>
+          <a class="text-link" href="/scans/">View scan history →</a>
+        </div>
+
+        <div id="appNotice" class="notice" role="status" aria-live="polite" hidden></div>
+
+        <div class="layout">
+          <section class="panel main-panel">
+            <div class="section-heading">
+              <span class="step">1</span>
+              <div>
+                <h2>Scan source</h2>
+                <p>Select where droidHunter should get its target.</p>
+              </div>
+            </div>
+
+            <label class="field source-picker">
+              <span>Source</span>
+              <select id="scanType">
+                <option value="aurora">Store app</option>
+                <option value="local">Local APK or folder</option>
+                <option value="project">Firebase project IDs</option>
+                <option value="search">Store keyword search</option>
+                <option value="random">Automated discovery</option>
+                <option value="device">Connected ADB device</option>
+              </select>
+            </label>
+
+            <div class="tab-panels">
+              <form id="auroraForm" class="tab-panel active" data-tab="aurora">
+                <input type="hidden" name="aurora_mode" value="anonymous" />
+                <div class="section-heading compact">
+                  <span class="step">2</span>
+                  <div>
+                    <h2>Find an app</h2>
+                    <p>Use a package ID for the most reliable match.</p>
+                  </div>
+                </div>
+                <label class="field">
+                  <span>Package ID or app name</span>
+                  <input name="package_name" type="text" placeholder="com.example.app" autocomplete="off" required />
+                </label>
+                <details class="advanced source-advanced">
+                  <summary>Store download settings</summary>
+                  <div class="grid">
+                    <label class="field">
+                      <span>Dispenser URL</span>
+                      <input name="dispenser_url" type="url" placeholder="Use default" />
+                    </label>
+                    <label class="field">
+                      <span>Locale</span>
+                      <input name="locale" type="text" placeholder="All regions" />
+                    </label>
+                    <label class="field">
+                      <span>Device properties file</span>
+                      <input name="device_props" type="text" placeholder="Optional server path" />
+                    </label>
+                  </div>
+                </details>
+              </form>
+
+              <form id="localForm" class="tab-panel" data-tab="local">
+                <input type="hidden" name="aurora_mode" value="local" />
+                <div class="section-heading compact">
+                  <span class="step">2</span>
+                  <div>
+                    <h2>Choose local files</h2>
+                    <p>Provide one APK or a folder of APKs on the API server.</p>
+                  </div>
+                </div>
+                <div class="grid">
+                  <label class="field">
+                    <span>APK path</span>
+                    <input name="apk_path" type="text" placeholder="/path/to/app.apk" />
+                  </label>
+                  <label class="field">
+                    <span>APK folder</span>
+                    <input name="apk_dir" type="text" placeholder="/path/to/apks" />
+                  </label>
+                </div>
+              </form>
+
+              <form id="projectForm" class="tab-panel" data-tab="project">
+                <div class="section-heading compact">
+                  <span class="step">2</span>
+                  <div>
+                    <h2>Add project data</h2>
+                    <p>Use one source below. Comma-separated IDs are supported.</p>
+                  </div>
+                </div>
+                <div class="grid">
+                  <label class="field">
+                    <span>Project IDs</span>
+                    <input name="project_id" type="text" placeholder="project-one, project-two" />
+                  </label>
+                  <label class="field">
+                    <span>Project ID file</span>
+                    <input name="project_id_file" type="text" placeholder="Optional server path" />
+                  </label>
+                  <label class="field">
+                    <span>DNS export</span>
+                    <input name="dns_file" type="text" placeholder="Optional server path" />
+                  </label>
+                  <label class="field">
+                    <span>Previous result</span>
+                    <input name="resume_path" type="text" placeholder="Optional server path" />
+                  </label>
+                </div>
+                <details class="advanced source-advanced">
+                  <summary>Manual Firebase metadata</summary>
+                  <div class="grid">
+                    <label class="field">
+                      <span>API key</span>
+                      <input name="api_key" type="password" placeholder="Optional" autocomplete="off" />
+                    </label>
+                    <label class="field">
+                      <span>App ID</span>
+                      <input name="app_id" type="text" placeholder="1:…:android:…" />
+                    </label>
+                    <label class="field">
+                      <span>Package ID</span>
+                      <input name="package_name" type="text" placeholder="Optional" />
+                    </label>
+                  </div>
+                </details>
+              </form>
+
+              <form id="searchForm" class="tab-panel" data-tab="search">
+                <input type="hidden" name="aurora_mode" value="anonymous" />
+                <div class="section-heading compact">
+                  <span class="step">2</span>
+                  <div>
+                    <h2>Search the store</h2>
+                    <p>Scan the first matching apps for a keyword.</p>
+                  </div>
+                </div>
+                <div class="grid">
+                  <label class="field">
+                    <span>Keyword</span>
+                    <input name="search_query" type="text" placeholder="music, fitness, puzzles" required />
+                  </label>
+                  <label class="field field-small">
+                    <span>Apps to scan</span>
+                    <input name="search_limit" type="number" min="1" max="50" value="10" />
+                  </label>
+                </div>
+                <details class="advanced source-advanced">
+                  <summary>Store download settings</summary>
+                  <div class="grid">
+                    <label class="field">
+                      <span>Dispenser URL</span>
+                      <input name="dispenser_url" type="url" placeholder="Use default" />
+                    </label>
+                    <label class="field">
+                      <span>Locale</span>
+                      <input name="locale" type="text" placeholder="All regions" />
+                    </label>
+                    <label class="field">
+                      <span>Device properties file</span>
+                      <input name="device_props" type="text" placeholder="Optional server path" />
+                    </label>
+                  </div>
+                </details>
+              </form>
+
+              <form id="randomForm" class="tab-panel" data-tab="random">
+                <input name="aurora_random" type="hidden" value="true" />
+                <div class="section-heading compact">
+                  <span class="step">2</span>
+                  <div>
+                    <h2>Configure discovery</h2>
+                    <p>Continuously sample public store listings until you stop the job.</p>
+                  </div>
+                </div>
+                <div class="grid">
+                  <label class="field">
+                    <span>Discovery source</span>
+                    <select name="random_source">
+                      <option value="auto" selected>Top charts, then search</option>
+                      <option value="charts">Top charts only</option>
+                      <option value="search">Keyword search only</option>
+                    </select>
+                  </label>
+                  <label class="field checkbox switch-field">
+                    <input name="random_continuous" type="checkbox" checked />
+                    <span>Keep running until stopped</span>
+                  </label>
+                  <label class="field">
+                    <span>Fixed scan count</span>
+                    <input name="random_count" type="number" min="1" max="1000" value="5" />
+                  </label>
+                  <label class="field">
+                    <span>Custom search terms file</span>
+                    <input name="random_terms_file" type="text" placeholder="Optional server path" />
+                  </label>
+                </div>
+                <details class="advanced source-advanced">
+                  <summary>Chart and store settings</summary>
+                  <div class="grid">
+                    <label class="field">
+                      <span>Chart</span>
+                      <select name="random_chart">
+                        <option value="TOP_SELLING_FREE" selected>Top free</option>
+                        <option value="TOP_GROSSING">Top grossing</option>
+                        <option value="MOVERS_SHAKERS">Trending</option>
+                        <option value="TOP_SELLING_PAID">Top paid</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Category</span>
+                      <select name="random_chart_type">
+                        <option value="APPLICATION" selected>Applications</option>
+                        <option value="GAME">Games</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Chart pool size</span>
+                      <input name="random_chart_limit" type="number" min="1" max="1000" value="200" />
+                    </label>
+                    <label class="field">
+                      <span>Locale</span>
+                      <input name="locale" type="text" placeholder="All regions" />
+                    </label>
+                    <label class="field">
+                      <span>Dispenser URL</span>
+                      <input name="dispenser_url" type="url" placeholder="Use default" />
+                    </label>
+                    <label class="field">
+                      <span>Device properties file</span>
+                      <input name="device_props" type="text" placeholder="Optional server path" />
+                    </label>
+                  </div>
+                  <div class="options-toolbar">
+                    <button id="testTopCharts" class="secondary" type="button">Test chart source</button>
+                    <span id="testTopChartsResult" class="hint" aria-live="polite"></span>
+                  </div>
+                </details>
+              </form>
+
+              <form id="deviceForm" class="tab-panel" data-tab="device">
+                <input name="adb_scan" type="hidden" value="true" />
+                <div class="section-heading compact">
+                  <span class="step">2</span>
+                  <div>
+                    <h2>Select a device</h2>
+                    <p>ADB must be installed on the API server and the device must be authorized.</p>
+                  </div>
+                </div>
+                <label class="field">
+                  <span>ADB serial</span>
+                  <input name="adb_serial" type="text" placeholder="Leave empty when only one device is connected" />
+                </label>
+              </form>
+            </div>
+
+            <details class="advanced scan-settings">
+              <summary>
+                <span>Scan settings</span>
+                <small>Defaults are suitable for most scans</small>
+              </summary>
+              <form id="scanOptions" class="options">
+                <div class="options-toolbar">
+                  <button id="deepScanPreset" class="secondary" type="button">Use deep-scan preset</button>
+                  <span class="hint">Enables JADX, signatures, Remote Config, fuzzing, and secret detection.</span>
+                </div>
+                <h3>Core</h3>
+                <div class="grid">
+                  <label class="field field-small">
+                    <span>Requests per second</span>
+                    <input name="scan_rate" type="number" step="0.1" min="0.1" max="100" value="1.0" />
+                  </label>
+                  <label class="field field-small">
+                    <span>Request timeout (minutes)</span>
+                    <input name="timeout_minutes" type="number" min="1" max="1440" placeholder="Default" />
+                  </label>
+                  <label class="field checkbox"><input name="keep_apk" type="checkbox" /><span>Keep downloaded APK</span></label>
+                  <label class="field checkbox"><input name="secrets_scan" type="checkbox" checked /><span>Detect embedded secrets</span></label>
+                  <label class="field checkbox"><input name="read_config" type="checkbox" checked /><span>Check Remote Config</span></label>
+                </div>
+
+                <h3>Extraction</h3>
+                <div class="grid">
+                  <label class="field checkbox"><input name="fast_extract" type="checkbox" /><span>Fast DEX-only extraction</span></label>
+                  <label class="field checkbox"><input name="use_jadx" type="checkbox" /><span>Use JADX deep extraction</span></label>
+                  <label class="field checkbox"><input name="jadx_auto_install" type="checkbox" /><span>Allow JADX installation</span></label>
+                  <label class="field checkbox"><input name="extract_signatures" type="checkbox" /><span>Extract certificates</span></label>
+                  <label class="field field-small">
+                    <span>JADX timeout (minutes)</span>
+                    <input name="jadx_timeout_minutes" type="number" min="5" max="1440" placeholder="30" />
+                  </label>
+                </div>
+
+                <h3>Network and authentication</h3>
+                <div class="grid">
+                  <label class="field checkbox"><input name="fuzz_collections" type="checkbox" /><span>Fuzz Firestore collections</span></label>
+                  <label class="field"><span>Fuzz wordlist</span><input name="fuzz_wordlist" type="text" placeholder="Optional server path" /></label>
+                  <label class="field"><span>Proxy URL</span><input name="proxy_url" type="url" placeholder="Optional" /></label>
+                  <label class="field"><span>Resume auth data</span><input name="resume_auth_file" type="text" placeholder="Optional server path" /></label>
+                  <label class="field checkbox warning-option"><input name="write_enabled" type="checkbox" /><span>Run reversible write checks</span></label>
+                  <label class="field checkbox"><input name="auth_enabled" type="checkbox" /><span>Run authenticated checks</span></label>
+                  <label class="field"><span>Test account email</span><input name="auth_email" type="email" autocomplete="username" placeholder="Required for authenticated checks" /></label>
+                  <label class="field"><span>Test account password</span><input name="auth_password" type="password" autocomplete="current-password" placeholder="Used only for this scan" /></label>
+                </div>
+              </form>
+            </details>
+
+            <div class="actions primary-actions">
+              <button id="startScan" type="button">Start scan</button>
+              <button id="downloadApk" class="secondary" type="button">Download only</button>
+              <button id="stopRandomScan" class="danger-quiet" type="button" hidden>Stop automated scan</button>
+            </div>
+            <div id="downloadResult" class="hint" aria-live="polite"></div>
+
+            <div id="scanProgress" class="progress-row progress-card" hidden>
+              <div class="progress-header">
+                <div id="scanProgressLabel" class="progress-label">Starting scan</div>
+                <div id="scanProgressAction" class="progress-action"></div>
+              </div>
+              <div id="scanProgressBar" class="progress-bar is-indeterminate" role="progressbar" aria-valuemin="0" aria-valuemax="100"></div>
+              <div id="scanProgressDetail" class="progress-detail"></div>
+              <details class="activity-log">
+                <summary>Activity</summary>
+                <div id="scanProgressLog" class="progress-log"></div>
+              </details>
+            </div>
+          </section>
+
+          <aside class="side">
+            <section class="panel recent-panel">
+              <div class="panel-title-row">
+                <div>
+                  <p class="eyebrow">Library</p>
+                  <h2>Recent APKs</h2>
+                </div>
+                <button type="button" id="refreshApks" class="icon-button">Refresh</button>
+              </div>
+              <div id="apksList" class="list"></div>
+              <a class="text-link" href="/apks.html">Open APK library →</a>
+            </section>
+            <p class="legal-note">Only scan applications and services you own or are explicitly authorized to test.</p>
+          </aside>
+        </div>
+      </main>
+    </div>
+    <script src="/theme.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

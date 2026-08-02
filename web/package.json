@@ -1,0 +1,13 @@
+{
+  "name": "droidhunter-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/apks.js && node --check public/automated.js && node --check public/scans/index.js && node --check public/scans/detail.js && node --check public/theme.js"
+  },
+  "dependencies": {
+    "express": "4.22.2"
+  }
+}
