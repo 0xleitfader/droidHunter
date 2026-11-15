@@ -111,13 +111,14 @@ function getEffectiveStatus(job) {
 
 function formatSourceLabel(source) {
   const map = {
-    aurora: "Searched",
-    aurora_random: "Automated Pool",
-    search: "Keyword Search",
-    local: "Local",
-    project: "Project",
-    apk_dir: "APK Directory",
-    device: "ADB Device",
+    aurora: "Store app",
+    aurora_random: "Automated discovery",
+    search: "Keyword search",
+    local: "Local APK",
+    project: "Firebase project",
+    apk_dir: "APK folder",
+    device: "ADB device",
+    download: "Download",
     unknown: "Unknown",
   };
   return map[source] || String(source || "Unknown");
@@ -161,14 +162,14 @@ function renderSummaryBlocks(summary) {
 function renderApkActions(job, apk) {
   const canRestore = getScanSource(job) === "aurora" && Boolean(job.package_name);
   const hint = apk
-    ? "APK is available for download."
+    ? "APK is available to download."
     : canRestore
-      ? "APK was removed after scan. Re-download to keep it."
-      : "Re-download is only available for Aurora downloads.";
+      ? "APK was removed after the scan. Download it again to keep a copy."
+      : "Re-download is only available for store app scans.";
   return `
     <div class="detail-actions">
       <button class="secondary" id="apkRestore" ${canRestore ? "" : "disabled"}>
-        Download files again
+        Download APK again
       </button>
       <div class="hint" id="apkRestoreHint">${escapeHtml(hint)}</div>
     </div>
@@ -695,122 +696,178 @@ function renderApiKeys(targets) {
   return renderTargetList("API Keys", targets.api_keys);
 }
 
-function renderChecks(title, checks) {
-  if (!checks || checks.length === 0) {
-    return `
-      <div class="detail-section">
-        <h4>${escapeHtml(title)}</h4>
-        <p class="hint">No checks yet.</p>
-      </div>
-    `;
-  }
-
-  const header = `
-    <div class="detail-row header">
-      <span>Target</span>
-      <span>Read</span>
-      <span>Write</span>
-      <span>Read Code</span>
-      <span>Write Code</span>
-      <span>Error</span>
-    </div>
-  `;
-
-  const rows = checks
-    .map((check) => {
-      const read = check.read === true ? "Yes" : check.read === false ? "No" : "-";
-      const write = check.write === true ? "Yes" : check.write === false ? "No" : "-";
-      return `
-        <div class="detail-row">
-          <span>${escapeHtml(check.target)}</span>
-          <span>${read}</span>
-          <span>${write}</span>
-          <span>${escapeHtml(check.read_status ?? "-")}</span>
-          <span>${escapeHtml(check.write_status ?? "-")}</span>
-          <span>${escapeHtml(check.error || "-")}</span>
-        </div>
-      `;
-    })
-    .join("");
-
+function section(title, bodyHtml) {
   return `
     <div class="detail-section">
       <h4>${escapeHtml(title)}</h4>
-      <div class="detail-table">
-        ${header}
-        ${rows}
-      </div>
+      ${bodyHtml}
     </div>
   `;
 }
 
+function badge(label, kind) {
+  const cls = kind ? ` cell-${kind}` : "";
+  return `<span class="cell-badge${cls}">${escapeHtml(label)}</span>`;
+}
+
+function readBadge(check) {
+  if (check.read === true) return badge("Yes", "bad");
+  if (check.auth_read === true) return badge("Auth only", "warn");
+  if (check.read === false) return badge("No", "ok");
+  return "-";
+}
+
+function writeBadge(check) {
+  if (check.write === true) return badge("Yes", "bad");
+  if (check.auth_write === true) return badge("Auth only", "warn");
+  if (check.write === false) return badge("No", "ok");
+  return badge("Not tested", "muted");
+}
+
+function statusText(...codes) {
+  const parts = codes.filter((code) => code !== null && code !== undefined && code !== "");
+  return parts.length ? parts.join(" / ") : "-";
+}
+
+function renderTable(headers, rows) {
+  if (!rows || rows.length === 0) return "";
+  const head = headers.map((label) => `<th>${escapeHtml(label)}</th>`).join("");
+  const body = rows
+    .map((cells) => {
+      const tds = cells
+        .map((cell) => {
+          const obj = cell && typeof cell === "object" ? cell : { text: cell };
+          const cls = obj.className ? ` class="${escapeAttr(obj.className)}"` : "";
+          const content = obj.html !== undefined ? obj.html : escapeHtml(obj.text ?? "-");
+          return `<td${cls}>${content}</td>`;
+        })
+        .join("");
+      return `<tr>${tds}</tr>`;
+    })
+    .join("");
+  return `<div class="table-scroll"><table class="report-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function renderServiceChecks(title, checks) {
+  if (!checks || checks.length === 0) {
+    return section(title, `<p class="hint">No targets were checked.</p>`);
+  }
+  const rows = checks.map((check) => {
+    const notes = [];
+    if (check.read_reason) notes.push(String(check.read_reason).replace(/_/g, " "));
+    if (check.error) notes.push(String(check.error));
+    return [
+      { text: check.target ?? "-", className: "cell-target" },
+      { html: readBadge(check) },
+      { html: writeBadge(check) },
+      statusText(check.read_status, check.write_status),
+      notes.join(" · ") || "-",
+    ];
+  });
+  return section(title, renderTable(["Target", "Read", "Write", "Status", "Notes"], rows));
+}
+
+function renderFirestoreChecks(firestore) {
+  const checks = firestore.checks || [];
+  const writeChecks = firestore.write_checks || [];
+  if (!checks.length && !writeChecks.length) {
+    return section("Firestore", `<p class="hint">No collections were checked.</p>`);
+  }
+  let html = "";
+  if (checks.length) {
+    const rows = checks.map((check) => {
+      const collection = check.fuzzed ? `${check.collection} (guessed)` : check.collection;
+      const hasData =
+        check.has_data === true ? "Yes" : check.has_data === false ? "No" : "-";
+      return [
+        { text: check.target ?? "-", className: "cell-target" },
+        collection ?? "-",
+        { html: readBadge(check) },
+        hasData,
+        statusText(check.read_status, check.auth_read_status),
+        check.error ? String(check.error) : "-",
+      ];
+    });
+    html += renderTable(
+      ["Project", "Collection", "Read", "Has data", "Status", "Notes"],
+      rows
+    );
+  }
+  if (writeChecks.length) {
+    const rows = writeChecks.map((check) => [
+      { text: check.target ?? "-", className: "cell-target" },
+      { html: writeBadge(check) },
+      statusText(check.write_status, check.auth_write_status),
+      check.error ? String(check.error) : "-",
+    ]);
+    html += `<div class="table-subtitle">Write checks</div>`;
+    html += renderTable(["Project", "Write", "Status", "Notes"], rows);
+  }
+  return section("Firestore", html);
+}
+
+const REMOTE_CONFIG_ACCESS = {
+  PUBLIC: { label: "Public", kind: "bad" },
+  PROTECTED: { label: "Protected", kind: "ok" },
+  NO_CONFIG: { label: "No template", kind: "muted" },
+  NO_TEMPLATE: { label: "No template", kind: "muted" },
+  MISSING_CONFIG: { label: "Missing config", kind: "muted" },
+  NOT_FOUND: { label: "Not found", kind: "muted" },
+  RATE_LIMITED: { label: "Rate limited", kind: "warn" },
+  ERROR: { label: "Error", kind: "warn" },
+  UNKNOWN: { label: "Unknown", kind: "warn" },
+};
+
+function renderRemoteConfig(remoteConfig) {
+  const checks = remoteConfig.checks || [];
+  if (!checks.length) {
+    return section("Remote Config", `<p class="hint">No projects were checked.</p>`);
+  }
+  const rows = checks.map((check) => {
+    const access = REMOTE_CONFIG_ACCESS[check.security] || {
+      label: check.security || "-",
+      kind: "",
+    };
+    return [
+      { text: check.target ?? "-", className: "cell-target" },
+      { html: badge(access.label, access.kind) },
+      statusText(check.status),
+      check.error ? String(check.error) : "-",
+    ];
+  });
+  return section("Remote Config", renderTable(["Project", "Access", "Status", "Notes"], rows));
+}
+
 function renderSecrets(secrets) {
   if (!secrets || secrets.enabled === false) {
-    return `
-      <div class="detail-section">
-        <h4>Secrets</h4>
-        <p class="hint">Secrets scan disabled.</p>
-      </div>
-    `;
+    return section("Secrets", `<p class="hint">Secret detection was turned off for this scan.</p>`);
   }
   if (secrets.error) {
-    return `
-      <div class="detail-section">
-        <h4>Secrets</h4>
-        <p class="hint">${escapeHtml(secrets.error)}</p>
-      </div>
-    `;
+    return section("Secrets", `<p class="hint">${escapeHtml(secrets.error)}</p>`);
   }
   const findings = secrets.findings || [];
   if (findings.length === 0) {
-    return `
-      <div class="detail-section">
-        <h4>Secrets</h4>
-        <p class="hint">No secrets detected.</p>
-      </div>
-    `;
+    return section("Secrets", `<p class="hint">No secrets detected.</p>`);
   }
-  const header = `
-    <div class="detail-row header">
-      <span>Detector</span>
-      <span>Type</span>
-      <span>Severity</span>
-      <span>Verified</span>
-      <span>File</span>
-      <span>Line</span>
-      <span>Match</span>
-    </div>
-  `;
-  const rows = findings
-    .map((item) => {
-      const verified = item.verified ? "Yes" : "No";
-      const matchValue = item.redacted || "-";
-      return `
-        <div class="detail-row">
-          <span>${escapeHtml(item.detector || "-")}</span>
-          <span>${escapeHtml(item.type || "-")}</span>
-          <span>${escapeHtml(item.severity || "-")}</span>
-          <span>${verified}</span>
-          <span>${escapeHtml(item.file || "-")}</span>
-          <span>${escapeHtml(item.line ?? "-")}</span>
-          <span class="secret-match">${escapeHtml(matchValue)}</span>
-        </div>
-      `;
-    })
-    .join("");
+  const rows = findings.map((item) => [
+    item.detector || "-",
+    item.type || "-",
+    item.severity || "-",
+    { html: item.verified ? badge("Yes", "bad") : badge("No", "ok") },
+    item.file || "-",
+    item.line ?? "-",
+    { text: item.redacted || "-", className: "cell-mono" },
+  ]);
   const truncated = secrets.truncated
-    ? `<p class="hint">Showing first ${findings.length} of ${escapeHtml(secrets.count)} findings.</p>`
+    ? `<p class="hint">Showing the first ${findings.length} of ${escapeHtml(secrets.count)} findings.</p>`
     : "";
-  return `
-    <div class="detail-section">
-      <h4>Secrets</h4>
-      ${truncated}
-      <div class="detail-table secrets-table">
-        ${header}
-        ${rows}
-      </div>
-    </div>
-  `;
+  return section(
+    "Secrets",
+    `${truncated}${renderTable(
+      ["Detector", "Type", "Severity", "Verified", "File", "Line", "Match"],
+      rows
+    )}`
+  );
 }
 
 async function loadModeDetails(job, mode, packageName) {
@@ -857,26 +914,31 @@ async function loadModeDetails(job, mode, packageName) {
   const storage = services.storage || {};
   const secrets = scan.secrets || {};
 
+  const authError = auth.error
+    ? `<div><span>Error</span><strong>${escapeHtml(auth.error)}</strong></div>`
+    : "";
+
   return `
     <div class="mode-block">
       <h3>${escapeHtml(mode.toUpperCase())}</h3>
       <div class="detail-section">
-        <h4>Auth</h4>
+        <h4>Authentication</h4>
         <div class="detail-meta-grid">
           <div><span>Enabled</span><strong>${auth.enabled ? "Yes" : "No"}</strong></div>
-          <div><span>Success</span><strong>${auth.success ? "Yes" : "No"}</strong></div>
-          <div><span>Error</span><strong>${escapeHtml(auth.error || "-")}</strong></div>
+          <div><span>Succeeded</span><strong>${auth.success ? "Yes" : "No"}</strong></div>
+          ${authError}
         </div>
       </div>
       ${renderTargetList("Project IDs", targets.project_ids)}
       ${renderApiKeys(targets)}
       ${renderTargetList("App IDs", targets.app_ids)}
       ${renderTargetList("Database URLs", targets.database_urls)}
-      ${renderTargetList("Storage Buckets", targets.storage_buckets)}
+      ${renderTargetList("Storage buckets", targets.storage_buckets)}
+      ${renderServiceChecks("Realtime Database", rtdb.checks)}
+      ${renderFirestoreChecks(firestore)}
+      ${renderServiceChecks("Storage", storage.checks)}
+      ${services.remote_config ? renderRemoteConfig(services.remote_config) : ""}
       ${renderSecrets(secrets)}
-      ${renderChecks("Realtime Database Checks", rtdb.checks)}
-      ${renderChecks("Firestore Checks", firestore.checks)}
-      ${renderChecks("Storage Checks", storage.checks)}
     </div>
   `;
 }

@@ -141,17 +141,17 @@ function getScanSource(job) {
 
 function formatSourceLabel(source) {
   const map = {
-    aurora: "SEARCHED",
-    aurora_random: "AUTOMATED POOL",
-    search: "KEYWORD SEARCH",
-    local: "LOCAL",
-    project: "PROJECT",
-    apk_dir: "APK DIR",
-    device: "DEVICE",
-    download: "DOWNLOAD",
-    unknown: "UNKNOWN",
+    aurora: "Store app",
+    aurora_random: "Automated discovery",
+    search: "Keyword search",
+    local: "Local APK",
+    project: "Firebase project",
+    apk_dir: "APK folder",
+    device: "ADB device",
+    download: "Download",
+    unknown: "Unknown",
   };
-  return map[source] || String(source || "UNKNOWN").toUpperCase();
+  return map[source] || String(source || "Unknown");
 }
 
 function getEffectiveStatus(job) {
@@ -164,7 +164,7 @@ function getEffectiveStatus(job) {
 }
 
 function renderScanRow(job) {
-  const title = job.package_name || job.apk_path || "Automated Scan";
+  const title = job.package_name || job.apk_path || "Automated scan";
   const status = getEffectiveStatus(job);
   const source = getScanSource(job);
   const critical = isCriticalSummary(job.summary);
@@ -225,7 +225,7 @@ function updateAutoStatus(jobs) {
       stopAutoScanButton.disabled = false;
     }
   } else {
-    autoStatus.textContent = "Automated scan idle";
+    autoStatus.textContent = "No automated scan is running";
     autoStatus.classList.remove("running");
     autoStatus.classList.add("idle");
     if (stopAutoScanButton) {

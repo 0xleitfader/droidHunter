@@ -126,6 +126,13 @@ function showNotice(message, isError = false) {
   appNotice.toggleAttribute("hidden", !message);
 }
 
+function describeError(err, fallback) {
+  if (err && err.name === "TypeError") {
+    return "Cannot reach the API. Check that it is running and that the API address is correct.";
+  }
+  return (err && err.message) || fallback;
+}
+
 async function checkApi() {
   const base = getApiBase();
   apiBaseInput.value = base;
@@ -359,26 +366,26 @@ function setProgressDetail(message) {
 
 function describeScanPayload(payload) {
   if (payload.aurora_random) {
-    return "Aurora Random (automated pool)";
+    return "Automated discovery";
+  }
+  if (payload.search_query) {
+    return `Keyword search: ${payload.search_query}`;
   }
   if (payload.adb_scan) {
-    return payload.adb_serial ? `ADB Device (${payload.adb_serial})` : "ADB Device";
+    return payload.adb_serial ? `ADB device (${payload.adb_serial})` : "ADB device";
   }
   if (payload.apk_dir) {
-    return `APK directory: ${payload.apk_dir}`;
+    return `APK folder: ${payload.apk_dir}`;
   }
-  if (payload.project_id || payload.project_id_file || payload.dns_file || payload.resume_path) {
-    if (payload.project_id) return `Project IDs: ${payload.project_id}`;
-    if (payload.project_id_file) return `Project ID file: ${payload.project_id_file}`;
-    if (payload.dns_file) return `DNS file: ${payload.dns_file}`;
-    if (payload.resume_path) return `Resume from: ${payload.resume_path}`;
-    return "Project scan";
-  }
+  if (payload.project_id) return `Firebase project IDs: ${payload.project_id}`;
+  if (payload.project_id_file) return `Project ID file: ${payload.project_id_file}`;
+  if (payload.dns_file) return `DNS export: ${payload.dns_file}`;
+  if (payload.resume_path) return `Previous result: ${payload.resume_path}`;
   if (payload.apk_path) {
     return `Local APK: ${payload.apk_path}`;
   }
   if (payload.package_name) {
-    return `Aurora search: ${payload.package_name}`;
+    return `Store app: ${payload.package_name}`;
   }
   return "Scan";
 }
@@ -455,12 +462,12 @@ async function testTopCharts() {
       if (packages.length === 0) {
         testTopChartsResult.textContent = "Top charts returned no packages.";
       } else {
-        testTopChartsResult.textContent = `Top charts OK: ${packages.slice(0, 5).join(", ")}${packages.length > 5 ? "…" : ""}`;
+        testTopChartsResult.textContent = `Top charts OK: ${packages.slice(0, 5).join(", ")}${packages.length > 5 ? "..." : ""}`;
       }
     }
   } catch (err) {
     if (testTopChartsResult) {
-      testTopChartsResult.textContent = err.message || "Top charts test failed.";
+      testTopChartsResult.textContent = describeError(err, "Top charts test failed.");
     }
   } finally {
     testTopChartsButton.disabled = false;
@@ -492,7 +499,7 @@ async function pollJobProgress(jobId) {
         if (progressPoll) clearInterval(progressPoll);
         progressPoll = null;
         startScanButton.disabled = false;
-        startScanButton.textContent = "Start Scan";
+        startScanButton.textContent = "Start scan";
         scanInFlight = false;
         appendProgressLog(`Scan ${status}.`);
         if (activeRandomJobId === jobId) {
@@ -552,11 +559,12 @@ async function submitScan(payload, resetForm) {
     await pollJobProgress(job.id);
   } catch (err) {
     console.error("Start scan failed", err);
-    showNotice(err.message || "Failed to start scan.", true);
+    const message = describeError(err, "Failed to start scan.");
+    showNotice(message, true);
     setScanProgress(true, "Scan failed to start");
     updateProgressBar("failed", 100, "request_failed");
-    setProgressDetail(err.message || "Failed to start scan.");
-    appendProgressLog(`Error: ${err.message || "Failed to start scan."}`);
+    setProgressDetail(message);
+    appendProgressLog(`Error: ${message}`);
     startScanButton.disabled = false;
     startScanButton.textContent = originalLabel;
     scanInFlight = false;
@@ -583,6 +591,10 @@ async function startScan() {
     showNotice("Add one target before starting the scan.", true);
     return;
   }
+  if (payload.auth_enabled && (!payload.auth_email || !payload.auth_password)) {
+    showNotice("Authenticated checks need a test account email and password. Add them in Scan settings.", true);
+    return;
+  }
   showNotice("");
   await submitScan(payload, activePanel);
 }
@@ -605,7 +617,7 @@ async function startDownload() {
   payload.aurora_mode = "anonymous";
 
   const base = getApiBase();
-  const originalLabel = downloadApkButton ? downloadApkButton.textContent : "Download APK Only";
+  const originalLabel = downloadApkButton ? downloadApkButton.textContent : "Download only";
   if (downloadApkButton) {
     downloadApkButton.disabled = true;
     downloadApkButton.textContent = "Downloading...";
@@ -641,13 +653,14 @@ async function startDownload() {
     updateProgressBar("completed", 100, "download_completed");
   } catch (err) {
     console.error("Download failed", err);
+    const message = describeError(err, "Download failed.");
     if (downloadResult) {
-      downloadResult.textContent = err.message || "Download failed.";
+      downloadResult.textContent = message;
     }
     updateProgressBar("failed", 100, "download_failed");
-    setProgressDetail(err.message || "Download failed.");
-    appendProgressLog(`Error: ${err.message || "Download failed."}`);
-    showNotice(err.message || "Download failed.", true);
+    setProgressDetail(message);
+    appendProgressLog(`Error: ${message}`);
+    showNotice(message, true);
   } finally {
     if (downloadApkButton) {
       downloadApkButton.disabled = false;
@@ -678,7 +691,7 @@ async function stopRandomScan() {
     showNotice(err.message || "Failed to stop automated scan.", true);
   } finally {
     if (stopRandomScanButton) {
-      stopRandomScanButton.textContent = "Stop Random Scan";
+      stopRandomScanButton.textContent = "Stop automated scan";
       stopRandomScanButton.disabled = false;
     }
   }

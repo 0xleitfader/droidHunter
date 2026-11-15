@@ -8,6 +8,6 @@
     "check": "node --check server.js && node --check public/app.js && node --check public/apks.js && node --check public/automated.js && node --check public/scans/index.js && node --check public/scans/detail.js && node --check public/theme.js"
   },
   "dependencies": {
-    "express": "4.22.2"
+    "express": "5.3.0"
   }
 }

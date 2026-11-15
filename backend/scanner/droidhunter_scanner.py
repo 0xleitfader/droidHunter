@@ -360,17 +360,53 @@ def _parse_dns_project_ids(path: Path) -> Set[str]:
         return ids
 
 
+RTDB_REGION_SUFFIX = "-default-rtdb"
+PROJECT_ID_VALID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,}[a-z0-9]$")
+
+
+def _normalize_project_id(value: Optional[str]) -> Optional[str]:
+    """Normalize a Firebase project ID.
+
+    Firebase project IDs are lowercase and never contain the Realtime Database
+    region suffix ``-default-rtdb``. Stripping it keeps ``app-default-rtdb`` from
+    being recorded as a separate project (which would create phantom database and
+    storage targets).
+    """
+    if not value:
+        return None
+    pid = str(value).strip().lower()
+    if pid.endswith(RTDB_REGION_SUFFIX):
+        pid = pid[: -len(RTDB_REGION_SUFFIX)]
+    if not pid or pid in OPENFIREBASE_INVALID_PROJECT_IDS:
+        return None
+    if not PROJECT_ID_VALID_RE.match(pid):
+        return None
+    return pid
+
+
+def _add_project_id(
+    targets: "FirebaseTargets",
+    value: Optional[str],
+    item_name: str = "Other_Firebase_Project_ID",
+) -> None:
+    pid = _normalize_project_id(value)
+    if not pid or pid in targets.project_ids:
+        return
+    targets.project_ids.add(pid)
+    targets.record_item(item_name, pid)
+
+
 def _extract_project_id(value: str) -> Optional[str]:
     for regex in (PROJECT_ID_URL_RE, PROJECT_ID_URL_ALT_RE, PROJECT_ID_DB_APP_RE):
         match = regex.search(value)
         if match:
-            project_id = match.group(1)
-            if project_id and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS:
+            project_id = _normalize_project_id(match.group(1))
+            if project_id:
                 return project_id
     storage_match = STORAGE_API_RE.search(value) or STORAGE_APP_RE.search(value)
     if storage_match:
-        project_id = storage_match.group(1)
-        if project_id and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS:
+        project_id = _normalize_project_id(storage_match.group(1))
+        if project_id:
             return project_id
     return None
 
@@ -459,14 +495,7 @@ def build_targets_from_project_ids(
 ) -> FirebaseTargets:
     targets = FirebaseTargets()
     for project_id in project_ids:
-        project_id = project_id.strip()
-        if not project_id:
-            continue
-        if project_id in OPENFIREBASE_INVALID_PROJECT_IDS:
-            continue
-        if project_id not in targets.project_ids:
-            targets.project_ids.add(project_id)
-            targets.record_item("Firebase_Project_ID", project_id)
+        _add_project_id(targets, project_id, "Firebase_Project_ID")
     if api_key:
         targets.add_api_key(
             api_key,
@@ -540,11 +569,7 @@ def load_targets_from_json(path: Path) -> FirebaseTargets:
             if isinstance(item, (list, tuple)) and len(item) == 2:
                 _apply_openfirebase_items([(item[0], item[1])], targets)
     for project_id in data.get("project_ids", []) or []:
-        if (
-            project_id not in targets.project_ids
-            and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS
-        ):
-            targets.project_ids.add(project_id)
+        _add_project_id(targets, project_id)
     for api_key in data.get("api_keys", []) or []:
         targets.add_api_key(
             api_key,
@@ -733,23 +758,35 @@ def _init_auth_context(
 
 
 def _extract_strings_from_binary(data: bytes, min_len: int = 4) -> Iterable[str]:
-    current: List[str] = []
-    for byte in data:
-        if 32 <= byte <= 126:
-            current.append(chr(byte))
-        else:
-            if len(current) >= min_len:
-                yield "".join(current)
-            current = []
-    if len(current) >= min_len:
-        yield "".join(current)
+    # C-level regex over printable ASCII runs; far faster than a Python byte loop
+    # on large DEX files and native libraries.
+    pattern = re.compile(rb"[\x20-\x7e]{%d,}" % max(min_len, 1))
+    for match in pattern.finditer(data):
+        yield match.group().decode("ascii", "ignore")
+
+
+def _load_apk_class():
+    """Return androguard's APK class, supporting both 4.x and older layouts."""
+    try:
+        from androguard.core.apk import APK  # androguard >= 4.0  # type: ignore
+
+        return APK
+    except Exception:
+        pass
+    try:
+        from androguard.core.bytecodes.apk import APK  # androguard < 4.0  # type: ignore
+
+        return APK
+    except Exception:
+        return None
 
 
 def _extract_package_name(apk_path: Path) -> Optional[str]:
+    apk_class = _load_apk_class()
+    if apk_class is None:
+        return None
     try:
-        from androguard.core.apk import APK  # type: ignore
-
-        apk = APK(str(apk_path))
+        apk = apk_class(str(apk_path))
         return apk.get_package()
     except Exception:
         return None
@@ -765,9 +802,7 @@ def _apply_openfirebase_items(
         targets.record_item(name, value)
 
         if name in {"Firebase_Project_ID", "Other_Firebase_Project_ID"}:
-            if value in OPENFIREBASE_INVALID_PROJECT_IDS:
-                continue
-            targets.project_ids.add(value)
+            _add_project_id(targets, value, name)
             continue
 
         if name in {"Google_API_Key", "Other_Google_API_Key"}:
@@ -846,16 +881,10 @@ def _scan_text(
         _add_project_id_from_url(url, targets)
 
     for match in PROJECT_ID_URL_RE.finditer(text):
-        project_id = match.group(1)
-        if project_id and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS:
-            targets.project_ids.add(project_id)
-            targets.record_item("Other_Firebase_Project_ID", project_id)
+        _add_project_id(targets, match.group(1))
 
     for match in PROJECT_ID_URL_ALT_RE.finditer(text):
-        project_id = match.group(1)
-        if project_id and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS:
-            targets.project_ids.add(project_id)
-            targets.record_item("Other_Firebase_Project_ID", project_id)
+        _add_project_id(targets, match.group(1))
 
     for match in STORAGE_BUCKET_RE.finditer(text):
         targets.storage_buckets.add(match.group(1))
@@ -877,8 +906,7 @@ def _parse_google_services_json(
     project_info = data.get("project_info", {})
     project_id = project_info.get("project_id")
     if project_id:
-        targets.project_ids.add(project_id)
-        targets.record_item("Firebase_Project_ID", project_id)
+        _add_project_id(targets, project_id, "Firebase_Project_ID")
 
     storage_bucket = project_info.get("storage_bucket")
     if storage_bucket:
@@ -919,13 +947,12 @@ def _add_default_urls(targets: FirebaseTargets) -> None:
 
 
 def _extract_strings_resources(apk_path: Path) -> str:
-    try:
-        from androguard.core.apk import APK  # type: ignore
-    except Exception:
+    apk_class = _load_apk_class()
+    if apk_class is None:
         return ""
 
     try:
-        apk = APK(str(apk_path))
+        apk = apk_class(str(apk_path))
         resources = apk.get_android_resources()
         if not resources:
             return ""
@@ -1033,22 +1060,7 @@ def _scan_openfirebase_patterns(
 
 
 def _add_project_id_from_url(value: str, targets: FirebaseTargets) -> None:
-    for regex in (PROJECT_ID_URL_RE, PROJECT_ID_URL_ALT_RE, PROJECT_ID_DB_APP_RE):
-        match = regex.search(value)
-        if match:
-            project_id = match.group(1)
-            if project_id and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS:
-                if project_id not in targets.project_ids:
-                    targets.project_ids.add(project_id)
-                    targets.record_item("Other_Firebase_Project_ID", project_id)
-            return
-    storage_match = STORAGE_API_RE.search(value) or STORAGE_APP_RE.search(value)
-    if storage_match:
-        project_id = storage_match.group(1)
-        if project_id and project_id not in OPENFIREBASE_INVALID_PROJECT_IDS:
-            if project_id not in targets.project_ids:
-                targets.project_ids.add(project_id)
-                targets.record_item("Other_Firebase_Project_ID", project_id)
+    _add_project_id(targets, _extract_project_id(value))
 
 
 def _normalize_database_url(value: str) -> Optional[str]:
@@ -1441,7 +1453,7 @@ def _scan_rtdb(
         if read_resp.status == 404:
             body_text = read_resp.body.decode("utf-8", errors="ignore")
             region_match = re.search(
-                r"https://[^\"']+\\.firebasedatabase\\.app", body_text
+                r"https://[^\"'\s]+\.firebasedatabase\.app", body_text
             )
             if region_match:
                 redirect_url = region_match.group(0)

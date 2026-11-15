@@ -1,0 +1,9 @@
+# Pin the lint rule set to pycodestyle errors + pyflakes (ruff's historical
+# default). Newer ruff releases enable many stylistic rule groups by default,
+# which flag long-standing, intentional patterns in this codebase. Keeping the
+# selection explicit keeps `ruff check` focused on real defects and stable
+# across ruff versions.
+line-length = 100
+
+[lint]
+select = ["E4", "E7", "E9", "F"]

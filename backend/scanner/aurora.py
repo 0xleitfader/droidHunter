@@ -27,6 +27,30 @@ class AuroraDownloadError(RuntimeError):
     pass
 
 
+def _aurora_process_timeout(default_base: float, *, include_retries: bool = False) -> float:
+    """Backstop timeout (seconds) for an aurora-downloader subprocess.
+
+    Derived from AURORA_TIMEOUT_SECONDS (the per-request network timeout) plus
+    headroom for JVM startup, so a hung download cannot block the API forever.
+    """
+    base = default_base
+    raw = os.environ.get("AURORA_TIMEOUT_SECONDS")
+    if raw:
+        try:
+            base = max(float(raw), 1.0)
+        except (TypeError, ValueError):
+            base = default_base
+    multiplier = 1
+    if include_retries:
+        retries_raw = os.environ.get("AURORA_DOWNLOAD_RETRIES")
+        if retries_raw:
+            try:
+                multiplier = max(int(retries_raw), 1)
+            except (TypeError, ValueError):
+                multiplier = 1
+    return base * multiplier + 60.0
+
+
 PACKAGE_NAME_RE = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$")
 PLAY_SEARCH_URLS = [
     "https://play.google.com/store/search?c=apps&hl=en&gl=US&q={query}",
@@ -37,9 +61,7 @@ PLAY_SUGGEST_URLS = [
     "https://play.google.com/store/search/suggest?c=apps&q={query}",
 ]
 PACKAGE_CANDIDATE_PATTERNS = [
-    re.compile(r"/store/apps/details\\?id=([A-Za-z0-9._-]+)"),
     re.compile(r"/store/apps/details\?id=([A-Za-z0-9._-]+)"),
-    re.compile(r"details\\?id=([A-Za-z0-9._-]+)"),
     re.compile(r"details\?id=([A-Za-z0-9._-]+)"),
     re.compile(r"data-docid=\"([A-Za-z0-9._-]+)\""),
     re.compile(r"data-docid=\"?([A-Za-z0-9._-]+)\"?"),
@@ -93,7 +115,7 @@ def _extract_fuzzy_packages(text: str) -> list[str]:
     if not text:
         return []
     normalized = _normalize_play_text(text)
-    tokens = re.findall(r"(?:[A-Za-z0-9_]+\\.)+[A-Za-z0-9_]+", normalized)
+    tokens = re.findall(r"(?:[A-Za-z0-9_]+\.)+[A-Za-z0-9_]+", normalized)
     results: list[str] = []
     seen: set[str] = set()
     for token in tokens:
@@ -331,7 +353,19 @@ def list_top_charts(
     if aurora_retries:
         cmd += ["--download-retries", aurora_retries]
 
-    result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=_aurora_process_timeout(60.0),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AuroraDownloadError(
+            "aurora-downloader timed out while listing top charts. "
+            "Check network access or increase AURORA_TIMEOUT_SECONDS."
+        ) from exc
     if result.returncode != 0:
         raw_error = result.stderr.strip() or result.stdout.strip()
         raise AuroraDownloadError(f"aurora-downloader failed: {raw_error}")
@@ -453,7 +487,19 @@ def _download_via_aurora_cli(
     if aurora_retries:
         cmd += ["--download-retries", aurora_retries]
 
-    result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=_aurora_process_timeout(120.0, include_retries=True),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AuroraDownloadError(
+            "aurora-downloader timed out while downloading the APK. "
+            "Try again or increase AURORA_TIMEOUT_SECONDS and AURORA_DOWNLOAD_RETRIES."
+        ) from exc
     if result.returncode != 0:
         raw_error = result.stderr.strip() or result.stdout.strip()
         if "UnknownHostException" in raw_error and "auroraoss.com" in raw_error:

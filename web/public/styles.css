@@ -1082,44 +1082,95 @@ button:disabled,
   list-style: none;
 }
 
-.detail-table {
+.table-scroll {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
 
-.detail-row {
-  display: grid;
-  grid-template-columns: minmax(170px, 2fr) repeat(4, minmax(70px, 0.65fr)) minmax(160px, 1.4fr);
-  min-width: 720px;
+.table-subtitle {
+  margin: 14px 0 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.report-table th,
+.report-table td {
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
   border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
 }
 
-.detail-row:first-child {
+.report-table th:first-child,
+.report-table td:first-child {
+  border-left: 0;
+}
+
+.report-table thead th {
+  position: sticky;
+  top: 0;
   border-top: 0;
-}
-
-.detail-row.header {
   background: var(--panel-muted);
   color: var(--muted);
   font-size: 10px;
   font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.detail-row > span {
-  padding: 9px;
-  overflow-wrap: anywhere;
-  border-left: 1px solid var(--border);
-  font-size: 11px;
+.report-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent-soft) 35%, transparent);
 }
 
-.detail-row > span:first-child {
-  border-left: 0;
+.cell-target {
+  font-weight: 650;
 }
 
-.secrets-table .detail-row {
-  grid-template-columns: repeat(4, minmax(90px, 1fr)) minmax(180px, 2fr) 70px minmax(180px, 2fr);
-  min-width: 880px;
+.cell-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.cell-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-muted);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.cell-badge.cell-bad {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.cell-badge.cell-warn {
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.cell-badge.cell-ok {
+  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .key-row {
@@ -1129,7 +1180,7 @@ button:disabled,
 }
 
 .key-value,
-.secret-match {
+.cell-mono {
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;

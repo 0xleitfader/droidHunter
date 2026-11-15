@@ -639,57 +639,133 @@ def _write_config(
     return config_path
 
 
+def _summarize_result_data(
+    result_data: Dict[str, Any], output_root: Path
+) -> tuple:
+    """Derive (status, error, summary, files) from a runner's result.json."""
+    status = result_data.get("status") or "completed"
+    error = result_data.get("error") if status == "failed" else None
+    summary: Dict[str, Any] = {}
+    files: List[Dict[str, Any]] = []
+    for run in result_data.get("runs", []) or []:
+        mode = run.get("mode")
+        summary[mode] = run.get("summary") or []
+        for file_item in run.get("files", []) or []:
+            files.append(
+                {
+                    "mode": mode,
+                    "name": file_item.get("name"),
+                    "path": file_item.get("path"),
+                }
+            )
+    if not files and output_root.exists():
+        for mode_dir in output_root.iterdir():
+            if mode_dir.is_dir():
+                for file_item in collect_output_files(mode_dir):
+                    files.append(
+                        {
+                            "mode": mode_dir.name,
+                            "name": file_item["name"],
+                            "path": file_item["path"],
+                        }
+                    )
+    return status, error, summary, files
+
+
+STALE_RUNNING_SECONDS = 180
+
+
+def _progress_is_fresh(output_root: Path) -> bool:
+    progress_path = output_root / "progress.json"
+    if not progress_path.exists():
+        return False
+    try:
+        data = json.loads(progress_path.read_text(encoding="utf-8"))
+        updated = data.get("updated_at")
+        if not updated:
+            return False
+        dt = datetime.fromisoformat(updated)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return (
+            datetime.now(timezone.utc) - dt
+        ).total_seconds() < STALE_RUNNING_SECONDS
+    except Exception:
+        return False
+
+
+def _reconcile_running_jobs() -> None:
+    """Resolve jobs left as 'running' by a previous API process.
+
+    A runner's completion is recorded by an in-process monitor thread that does
+    not survive an API restart, so such jobs would otherwise stay 'running'
+    forever. A stale automated job would then block every new automated scan and
+    could not be deleted. On startup, finish such jobs from their result.json, or
+    mark them interrupted when no runner is still writing progress.
+    """
+    for job in store.list_jobs():
+        if job.get("status") != "running":
+            continue
+        job_id = job["id"]
+        output_root_str = job.get("output_root")
+        output_root = (
+            Path(str(output_root_str)).resolve() if output_root_str else None
+        )
+        if output_root and not _is_within(output_root, RESULTS_DIR):
+            output_root = None
+
+        result_path = output_root / "result.json" if output_root else None
+        if result_path and result_path.exists():
+            try:
+                result_data = json.loads(result_path.read_text(encoding="utf-8"))
+            except Exception:
+                result_data = {
+                    "status": "failed",
+                    "error": "Failed to parse result.json.",
+                }
+            status, error, summary, files = _summarize_result_data(
+                result_data, output_root
+            )
+            store.update_job(
+                job_id, status=status, error=error, summary=summary, files=files
+            )
+            if status in ("completed", "failed", "stopped"):
+                _cleanup_apk(job_id)
+            continue
+
+        # No result.json: keep it running only if a runner is still writing
+        # progress; otherwise mark it interrupted so the feature is not blocked.
+        if output_root and _progress_is_fresh(output_root):
+            continue
+        message = "Scan was interrupted because the API restarted while it was running."
+        store.update_job(job_id, status="failed", error=message)
+        if output_root:
+            _write_progress_error(output_root, message)
+        _cleanup_apk(job_id)
+
+
 def _spawn_runner(job_id: str, config_path: Path, output_root: Path) -> None:
     def _monitor(process: subprocess.Popen) -> None:
         exit_code = process.wait()
         result_path = output_root / "result.json"
-        summary: Dict[str, Any] = {}
-        files: List[Dict[str, Any]] = []
-        error = None
-        status = "completed" if exit_code == 0 else "failed"
 
         if result_path.exists():
             try:
                 result_data = json.loads(result_path.read_text(encoding="utf-8"))
-                result_status = result_data.get("status")
-                if result_status == "failed":
-                    status = "failed"
-                    error = result_data.get("error")
-                elif result_status == "stopped":
-                    status = "stopped"
-
-                runs = result_data.get("runs", [])
-                for run in runs:
-                    mode = run.get("mode")
-                    run_summary = run.get("summary") or []
-                    summary[mode] = run_summary
-                    for file_item in run.get("files", []):
-                        files.append(
-                            {
-                                "mode": mode,
-                                "name": file_item.get("name"),
-                                "path": file_item.get("path"),
-                            }
-                        )
             except Exception as exc:
-                status = "failed"
-                error = f"Failed to parse result.json: {exc}"
                 _log_error(f"Job {job_id} failed to parse result.json: {exc}")
+                result_data = None
+            if result_data is None:
+                status, error = "failed", "Failed to parse result.json."
+                _, _, summary, files = _summarize_result_data({}, output_root)
+            else:
+                status, error, summary, files = _summarize_result_data(
+                    result_data, output_root
+                )
         else:
             status = "failed"
             error = f"Runner exited with code {exit_code} without writing result.json."
-
-        if not files and output_root.exists():
-            for mode_dir in output_root.iterdir():
-                if mode_dir.is_dir():
-                    for file_item in collect_output_files(mode_dir):
-                        files.append(
-                            {
-                                "mode": mode_dir.name,
-                                "name": file_item["name"],
-                                "path": file_item["path"],
-                            }
-                        )
+            _, _, summary, files = _summarize_result_data({}, output_root)
 
         if status == "failed":
             _log_error(f"Job {job_id} failed: {error or 'Unknown error'}")
@@ -1101,3 +1177,7 @@ def get_top_charts(payload: TopChartsRequest) -> Dict[str, Any]:
     except AuroraDownloadError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"packages": packages[:limit]}
+
+
+# Resolve jobs left 'running' by a previous API process before serving requests.
+_reconcile_running_jobs()

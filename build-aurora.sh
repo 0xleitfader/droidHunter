@@ -38,9 +38,13 @@ fi
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
-if ! command -v gradle >/dev/null 2>&1; then
-  echo "Gradle not found. Install Gradle or add it to PATH." >&2
+if [ -x "$ROOT_DIR/aurora-downloader/gradlew" ]; then
+  GRADLE_CMD="$ROOT_DIR/aurora-downloader/gradlew"
+elif command -v gradle >/dev/null 2>&1; then
+  GRADLE_CMD="gradle"
+else
+  echo "Gradle not found. Install Gradle 8+ (JDK 21), or add a Gradle wrapper (gradlew) to aurora-downloader/." >&2
   exit 1
 fi
 
-gradle -p "$ROOT_DIR/aurora-downloader" installDist
+"$GRADLE_CMD" -p "$ROOT_DIR/aurora-downloader" installDist

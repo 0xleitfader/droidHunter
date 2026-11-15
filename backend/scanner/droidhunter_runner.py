@@ -2,6 +2,7 @@ import concurrent.futures
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -1237,6 +1238,39 @@ def _safe_extract_zip(archive: zipfile.ZipFile, extract_dir: Path) -> None:
     archive.extractall(extract_dir)
 
 
+STRINGS_MIN_LEN = 6
+STRINGS_MAX_PER_FILE = 8 * 1024 * 1024
+BINARY_STRINGS_EXTS = {".dex", ".so", ".bin", ".dat", ".odex", ".vdex"}
+_PRINTABLE_RUN_RE = re.compile(rb"[\x20-\x7e]{%d,}" % STRINGS_MIN_LEN)
+_STRINGS_SUBDIR = "_droidhunter_strings"
+
+
+def _dump_binary_strings(extract_dir: Path) -> None:
+    """Write printable strings from compiled binaries so a text secret scanner
+    (TruffleHog) also sees secrets embedded in DEX bytecode and native libs."""
+    strings_dir = extract_dir / _STRINGS_SUBDIR
+    for path in list(extract_dir.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in BINARY_STRINGS_EXTS:
+            continue
+        try:
+            data = path.read_bytes()
+        except Exception:
+            continue
+        chunks = _PRINTABLE_RUN_RE.findall(data)
+        if not chunks:
+            continue
+        text = b"\n".join(chunks)
+        if len(text) > STRINGS_MAX_PER_FILE:
+            text = text[:STRINGS_MAX_PER_FILE]
+        rel = path.relative_to(extract_dir).as_posix().replace("/", "_")
+        out = strings_dir / f"{rel}.txt"
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(text)
+        except Exception:
+            continue
+
+
 def _run_trufflehog(
     apk_path: Path, results_dir: Path, timeout_seconds: float
 ) -> Dict[str, object]:
@@ -1258,6 +1292,12 @@ def _run_trufflehog(
             "truncated": False,
             "error": f"Failed to extract APK for TruffleHog: {exc}",
         }
+
+    # Surface secrets compiled into DEX/native code to the text-based scanner.
+    try:
+        _dump_binary_strings(extract_dir)
+    except Exception:
+        pass
 
     cmd = ["trufflehog", "filesystem", "--json", str(extract_dir)]
     try:
@@ -1307,7 +1347,21 @@ def _run_trufflehog(
 
     error = None
     if proc.returncode not in (0, 1):
-        error = f"trufflehog exited with code {proc.returncode}."
+        stderr_text = (proc.stderr or "").lower()
+        if (
+            "unrecognized arguments" in stderr_text
+            or "invalid choice: 'filesystem'" in stderr_text
+            or "git_url" in stderr_text
+        ):
+            error = (
+                "Installed 'trufflehog' does not support filesystem scans. Install "
+                "TruffleHog from trufflesecurity (https://github.com/trufflesecurity/"
+                "trufflehog), not the legacy Python truffleHog."
+            )
+        else:
+            tail = (proc.stderr or "").strip().splitlines()
+            suffix = f" {tail[-1]}" if tail else ""
+            error = f"trufflehog exited with code {proc.returncode}.{suffix}"
 
     truncated = finding_count > MAX_SECRET_FINDINGS
 

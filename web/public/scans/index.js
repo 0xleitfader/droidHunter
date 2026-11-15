@@ -140,17 +140,17 @@ function getWaitingLabel(job) {
 
 function formatSourceLabel(source) {
   const map = {
-    aurora: "SEARCHED",
-    aurora_random: "AUTOMATED POOL",
-    search: "KEYWORD SEARCH",
-    local: "LOCAL",
-    project: "PROJECT",
-    apk_dir: "APK DIR",
-    device: "DEVICE",
-    download: "DOWNLOAD",
-    unknown: "UNKNOWN",
+    aurora: "Store app",
+    aurora_random: "Automated discovery",
+    search: "Keyword search",
+    local: "Local APK",
+    project: "Firebase project",
+    apk_dir: "APK folder",
+    device: "ADB device",
+    download: "Download",
+    unknown: "Unknown",
   };
-  return map[source] || String(source || "UNKNOWN").toUpperCase();
+  return map[source] || String(source || "Unknown");
 }
 
 function getEffectiveStatus(job) {

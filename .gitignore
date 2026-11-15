@@ -7,9 +7,11 @@ __pycache__/
 *.pyd
 *.egg-info/
 .ruff_cache/
+.pytest_cache/
+.mypy_cache/
 
 # Node
-web/node_modules/
+node_modules/
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*
@@ -24,14 +26,30 @@ error.log.*
 .env.*
 !.env.example
 
-# Aurora downloader build output
+# Secrets and signing keys (never commit these)
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+
+# Gradle / Kotlin build output and caches
 aurora-downloader/build/
-aurora-downloader/.gradle/
-aurora-downloader/.kotlin/
+.gradle/
+.kotlin/
 
 # OS/editor
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
 .agents/
 .opencode/
+*.swp
+*~
+
+# Eclipse / Buildship (Gradle IDE import)
+.classpath
+.project
+.settings/
+aurora-downloader/bin/
